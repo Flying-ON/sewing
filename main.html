@@ -49,6 +49,11 @@
       <p class="poem-credit" id="haiku-credit"></p>
     </section>
 
+    <section class="upcoming-section" aria-labelledby="upcoming-heading" hidden>
+      <h2 class="section-label" id="upcoming-heading">Coming up</h2>
+      <div class="upcoming-grid" id="upcoming-days"></div>
+    </section>
+
     <section class="contribute">
       <p>Have a few lines of your own?</p>
       <a class="outline-button" href="write.html">Write a haiku <span aria-hidden="true">→</span></a>
@@ -99,6 +104,8 @@
       const imageEl = document.getElementById("today-image");
       const haikuEl = document.getElementById("today-haiku");
       const creditEl = document.getElementById("haiku-credit");
+      const upcomingSection = document.querySelector(".upcoming-section");
+      const upcomingDaysEl = document.getElementById("upcoming-days");
 
       try {
         const response = await fetch(API_URL, {
@@ -152,8 +159,56 @@
           haikuEl.appendChild(poemLine);
         });
         const isAnonymous = data.anonymous === true || String(data.anonymous).toLowerCase() === "true";
-        const penName = isAnonymous ? "Anonymous" : (data.penName || data.username || "");
+        const author = typeof data.author === "string"
+          ? data.author
+          : data.author && (data.author.penName || data.author.name || data.author.username);
+        const penName = isAnonymous ? "Anonymous" : (author || data.penName || data.username || "");
         creditEl.textContent = penName ? `— ${penName}` : "";
+
+        upcomingDaysEl.replaceChildren();
+        const nextNationalDays = Array.isArray(data.nextNationalDays) ? data.nextNationalDays.slice(0, 3) : [];
+        nextNationalDays.forEach((upcoming, index) => {
+          const item = typeof upcoming === "string" ? { nationalDay: upcoming } : upcoming || {};
+          const card = document.createElement("article");
+          card.className = "upcoming-card";
+
+          const marker = document.createElement("span");
+          marker.className = "upcoming-marker";
+          marker.setAttribute("aria-hidden", "true");
+          marker.textContent = String(index + 1).padStart(2, "0");
+
+          const details = document.createElement("div");
+          details.className = "upcoming-details";
+          const dayName = document.createElement("h3");
+          dayName.textContent = item.nationalDay || item.name || item.day || "Upcoming National Day";
+          details.appendChild(dayName);
+
+          if (item.date) {
+            const dayDate = new Date(`${item.date}T12:00:00`);
+            const dateLabel = document.createElement("p");
+            dateLabel.textContent = Number.isNaN(dayDate.getTime())
+              ? item.date
+              : new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(dayDate);
+            details.appendChild(dateLabel);
+          }
+
+          const upcomingImageUrl = typeof item.image === "string"
+            ? item.image
+            : item.image && (item.image.url || item.image.src);
+          if (upcomingImageUrl) {
+            const thumbnail = document.createElement("img");
+            thumbnail.className = "upcoming-thumbnail";
+            thumbnail.src = upcomingImageUrl;
+            thumbnail.alt = "";
+            thumbnail.loading = "lazy";
+            thumbnail.addEventListener("error", () => thumbnail.remove(), { once: true });
+            card.appendChild(thumbnail);
+          }
+
+          card.append(marker, details);
+          upcomingDaysEl.appendChild(card);
+        });
+        upcomingSection.hidden = nextNationalDays.length === 0;
       } catch (error) {
         imageEl.classList.remove("is-loading");
         imageEl.querySelector(".image-loading-dots")?.remove();

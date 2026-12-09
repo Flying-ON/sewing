@@ -29,9 +29,8 @@
       <button class="haiku-list-toggle-button is-active" type="button" data-scope="all" aria-pressed="true">All haikus</button>
     </div>
 
-    <section aria-labelledby="collection-heading">
+    <section aria-label="Haiku results">
       <div class="list-heading-row">
-        <h2 class="section-label" id="collection-heading">All haikus</h2>
         <span class="list-count" id="list-count" aria-live="polite"></span>
       </div>
       <div class="haiku-card-grid" id="haiku-list" aria-live="polite" aria-busy="true">
@@ -168,9 +167,7 @@
     async function loadHaikus(scope = "all") {
       const list = document.getElementById("haiku-list");
       const count = document.getElementById("list-count");
-      const heading = document.getElementById("collection-heading");
       const email = scope === "mine" ? savedEmail().trim().toLowerCase() : "";
-      heading.textContent = scope === "mine" ? "My haikus" : "All haikus";
       count.textContent = "";
 
       if (scope === "mine" && !email) {
@@ -246,8 +243,15 @@
       });
     });
 
+    const defaultScope = savedEmail().trim() ? "mine" : "all";
+    document.querySelectorAll(".haiku-list-toggle-button").forEach(button => {
+      const active = button.dataset.scope === defaultScope;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+
     typeListTitle();
-    loadHaikus("all");
+    loadHaikus(defaultScope);
   </script>
 </body>
 </html>
