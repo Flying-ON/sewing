@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Write a haiku for a day worth noticing.">
+  <title>Write a Haiku — The Daily Day Haiku</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="wordmark" href="index.html">THE DAILY DAY HAIKU</a>
+    <a class="header-link" href="index.html">← Back home</a>
+  </header>
+
+  <main class="write-main">
+    <section class="write-intro">
+      <p class="intro-note typewriter-line">Choose a holiday,</p>
+      <p class="intro-note typewriter-line">Write a related haiku,</p>
+      <p class="intro-note typewriter-line">We'll show it that day.</p>
+    </section>
+
+    <section class="prompt-panel" aria-live="polite">
+      <p class="section-label">National Holidays for</p>
+      <p class="prompt-date" id="prompt-date">Finding a day...</p>
+      <div class="prompt-days" id="prompt-days" role="radiogroup" aria-label="Choose a National Day inspiration"></div>
+      <button class="prompt-change" id="prompt-change" type="button" hidden>Choose a different occasion</button>
+      <p class="small-note" id="prompt-message" role="status" aria-live="polite"></p>
+    </section>
+
+    <form id="haiku-form" class="haiku-form">
+      <label for="haiku">Your Haiku</label>
+      <textarea id="haiku" name="haiku" rows="4" placeholder="Five syllables here,&#10;The second line has seven,&#10;Last line has five too." required></textarea>
+      
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="username">Name</label>
+          <input id="username" name="username" autocomplete="name" type="text" placeholder="(Or pen name)" required>
+        </div>
+        <div class="field">
+          <label for="email">Email address</label>
+          <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        </div>
+      </div>
+
+      <label class="checkbox-row" for="anonymous">
+        <input id="anonymous" name="anonymous" type="checkbox">
+        <span>Keep my name anonymous</span>
+      </label>
+
+      <button class="outline-button submit-button" type="submit" id="submit-button">Send my haiku <span aria-hidden="true">→</span></button>
+      <p class="form-status" id="form-status" role="status"></p>
+    </form>
+  </main>
+
+  <footer class="site-footer">
+    <span>Daily Day Haikus for A.T.G.</span>
+    <a href="index.html">Return to today's haiku</a>
+  </footer>
+
+  <script>
+    // Paste your deployed Google Apps Script web app URL here.
+    const API_URL = "https://script.google.com/macros/s/AKfycbzcqWWq-qAx3loycemXun49-RZAuPsoFxJLltihaIS7IHbOzWzZN93Cc3G8k0FaNzGg/exec";
+
+    let promptDate = "";
+    let selectedNationalDay = "";
+
+    async function typeIntro() {
+      const lines = Array.from(document.querySelectorAll(".write-intro .typewriter-line"));
+      const fullText = lines.map(line => line.textContent);
+
+      lines.forEach((line, index) => {
+        line.setAttribute("aria-label", fullText[index]);
+        line.textContent = "";
+      });
+
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        lines.forEach((line, index) => { line.textContent = fullText[index]; });
+        return;
+      }
+
+      for (let index = 0; index < lines.length; index++) {
+        const line = lines[index];
+        line.classList.add("is-typing");
+        for (const character of fullText[index]) {
+          line.textContent += character;
+          const typingDelay = character === " " ? 100 : 48;
+          await new Promise(resolve => window.setTimeout(resolve, typingDelay));
+        }
+        line.classList.remove("is-typing");
+        if (index < lines.length - 1) {
+          await new Promise(resolve => window.setTimeout(resolve, 320));
+        }
+      }
+    }
+
+    async function loadPrompt() {
+      const dateEl = document.getElementById("prompt-date");
+      const daysEl = document.getElementById("prompt-days");
+      const changeButton = document.getElementById("prompt-change");
+      const messageEl = document.getElementById("prompt-message");
+
+      if (API_URL.startsWith("PASTE_")) {
+        dateEl.textContent = "Your next haiku date";
+        daysEl.textContent = "National Day prompts will appear here.";
+        messageEl.textContent = "Connect your Apps Script URL to load the next date.";
+        return;
+      }
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "getPrompt" })
+        });
+        const data = await response.json();
+
+        if (!data.success) {
+          dateEl.textContent = "No dates available right now";
+          messageEl.textContent = data.message || "Please check back later.";
+          return;
+        }
+
+        promptDate = data.date;
+        dateEl.textContent = new Date(data.date + "T12:00:00").toLocaleDateString(
+          undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }
+        );
+
+        daysEl.innerHTML = "";
+        const nationalDays = Array.isArray(data.nationalDays) ? data.nationalDays : [];
+        const images = Array.isArray(data.images) ? data.images : [];
+        const imagesByDay = new Map(images.map(image => [
+          String(image.nationalDay || "").trim().toLocaleLowerCase(), image
+        ]));
+        const dayCards = [];
+
+        function updateSelectionMessage() {
+          messageEl.textContent = selectedNationalDay
+            ? `Selected for inspiration: ${selectedNationalDay}.`
+            : "Choose one National Day to inspire your haiku.";
+        }
+
+        function selectDay(label, selectedCard) {
+          selectedNationalDay = label;
+          const hasSelection = Boolean(label);
+          daysEl.classList.toggle("has-selection", hasSelection);
+          changeButton.hidden = !hasSelection;
+          dayCards.forEach(card => {
+            const isSelected = card === selectedCard;
+            card.setAttribute("aria-checked", String(isSelected));
+            card.tabIndex = isSelected || (!hasSelection && dayCards.indexOf(card) === 0) ? 0 : -1;
+          });
+          updateSelectionMessage();
+
+          if (hasSelection) {
+            const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            window.setTimeout(() => {
+              if (selectedCard.getAttribute("aria-checked") === "true") {
+                selectedCard.scrollIntoView({
+                  behavior: reduceMotion ? "auto" : "smooth",
+                  block: "center"
+                });
+              }
+            }, reduceMotion ? 0 : 450);
+          }
+        }
+
+        changeButton.addEventListener("click", () => {
+          selectDay("", null);
+          if (dayCards[0]) dayCards[0].focus();
+        });
+
+        nationalDays.forEach(day => {
+          const label = String(day).trim();
+          const image = imagesByDay.get(label.toLocaleLowerCase());
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = "day-card";
+          card.setAttribute("role", "radio");
+          card.setAttribute("aria-checked", "false");
+          card.tabIndex = dayCards.length === 0 ? 0 : -1;
+          card.setAttribute("aria-label", `Select ${label} as haiku inspiration`);
+
+          const artwork = document.createElement("span");
+          artwork.className = "day-card-art";
+          artwork.setAttribute("aria-hidden", "true");
+          if (image && image.url) {
+            const img = document.createElement("img");
+            img.src = image.url;
+            img.alt = "";
+            img.loading = "lazy";
+            artwork.appendChild(img);
+          } else {
+            artwork.classList.add("day-card-art--empty");
+            artwork.textContent = "✳";
+          }
+
+          const footer = document.createElement("span");
+          footer.className = "day-card-footer";
+          const title = document.createElement("span");
+          title.className = "day-card-name";
+          title.textContent = label;
+          const check = document.createElement("span");
+          check.className = "day-card-check";
+          check.setAttribute("aria-hidden", "true");
+          footer.append(title, check);
+          card.append(artwork, footer);
+          dayCards.push(card);
+
+          card.addEventListener("click", () => {
+            selectDay(label, card);
+          });
+
+          card.addEventListener("keydown", event => {
+            const index = dayCards.indexOf(card);
+            let nextIndex = index;
+            if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIndex = (index + 1) % dayCards.length;
+            else if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIndex = (index - 1 + dayCards.length) % dayCards.length;
+            else if (event.key === "Home") nextIndex = 0;
+            else if (event.key === "End") nextIndex = dayCards.length - 1;
+            else return;
+
+            event.preventDefault();
+            const nextCard = dayCards[nextIndex];
+            selectDay(nextCard.dataset.nationalDay, nextCard);
+            nextCard.focus();
+          });
+
+          card.dataset.nationalDay = label;
+
+          daysEl.appendChild(card);
+        });
+
+        messageEl.textContent = nationalDays.length
+          ? "Choose one National Day to inspire your haiku."
+          : "There are no National Day prompts for this date.";
+      } catch (error) {
+        dateEl.textContent = "Couldn't load the next date";
+        messageEl.textContent = "Please refresh the page and try again.";
+      }
+    }
+
+    document.getElementById("haiku-form").addEventListener("submit", async event => {
+      event.preventDefault();
+
+      const status = document.getElementById("form-status");
+      const button = document.getElementById("submit-button");
+      const haiku = document.getElementById("haiku").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const username = document.getElementById("username").value.trim();
+      const anonymous = document.getElementById("anonymous").checked;
+
+      if (!promptDate) {
+        status.textContent = "The prompt date hasn't loaded yet.";
+        return;
+      }
+      if (!selectedNationalDay) {
+        status.textContent = "Please choose a National Day for your haiku.";
+        document.querySelector(".prompt-panel").scrollIntoView({
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+          block: "start"
+        });
+        const firstDayCard = document.querySelector(".day-card");
+        if (firstDayCard) firstDayCard.focus({ preventScroll: true });
+        return;
+      }
+      if (API_URL.startsWith("PASTE_")) {
+        status.textContent = "Add your Apps Script URL before submitting.";
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = "Sending...";
+      status.textContent = "";
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "submitHaiku",
+            date: promptDate,
+            nationalDay: selectedNationalDay,
+            haiku,
+            email,
+            username,
+            anonymous
+          })
+        });
+        const result = await response.json();
+
+        if (!result.success) throw new Error(result.message || "Submission failed.");
+
+        status.textContent = result.message || "Your haiku has been submitted.";
+        document.getElementById("haiku").value = "";
+      } catch (error) {
+        status.textContent = error.message || "Something went wrong. Please try again.";
+      } finally {
+        button.disabled = false;
+        button.innerHTML = 'Send my haiku <span aria-hidden="true">→</span>';
+      }
+    });
+
+    typeIntro();
+    loadPrompt();
+  </script>
+</body>
+</html>
