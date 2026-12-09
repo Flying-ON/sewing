@@ -13,12 +13,14 @@
 <body>
   <header class="site-header">
     <a class="wordmark" href="index.html">THE DAILY DAY HAIKU</a>
-    <a class="header-link" href="write.html">Write a haiku <span aria-hidden="true">↗</span></a>
+    <nav class="header-nav" aria-label="Main navigation">
+      <a class="header-link home-collection-link" href="list.html">Haiku collection</a>
+      <a class="outline-button home-write-link" href="write.html">Write a haiku <span aria-hidden="true">→</span></a>
+    </nav>
   </header>
 
   <main class="home-main">
     <section class="intro">
-      <p class="eyebrow"></p>
       <h1 class="home-title" aria-label="The Daily Day Haiku."><span class="typewriter-line" aria-hidden="true">The Daily Day Haiku</span><span class="period" aria-hidden="true">.</span></h1>
       <p class="intro-note">Little poems for little holidays</p>
     </section>
@@ -30,17 +32,17 @@
     </div>
 
     <section class="occasion-section" aria-labelledby="occasion-heading">
-      <p class="section-label" id="occasion-heading">Today's occasions</p>
       <div class="occasion-grid">
         <figure class="occasion-card">
-          <div class="image-placeholder image-placeholder-one" id="today-image" role="img" aria-label="National Day artwork"></div>
+          <div class="image-placeholder image-placeholder-one is-loading" id="today-image" role="img" aria-label="National Day artwork">
+            <span class="image-loading-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+          </div>
           <figcaption id="today-national-day">Loading today's National Day...</figcaption>
         </figure>
       </div>
     </section>
 
-    <section class="poem-section" aria-labelledby="poem-heading">
-      <p class="section-label" id="poem-heading">Today's haiku</p>
+    <section class="poem-section" aria-label="Today's haiku">
       <div class="poem" id="today-haiku" aria-live="polite">
         <p>Loading today's haiku...</p>
       </div>
@@ -54,8 +56,8 @@
   </main>
 
   <footer class="site-footer">
-    <span>A little poetry for every day.</span>
-    <span>One day at a time.</span>
+    <span>Daily Day Haikus for A.T.G.</span>
+    <a href="list.html">Browse the haiku collection</a>
   </footer>
 
   <script>
@@ -125,11 +127,23 @@
           : data.image && (data.image.url || data.image.src);
         if (imageUrl) {
           const image = document.createElement("img");
-          image.src = imageUrl;
           image.alt = data.nationalDay || "Today's National Day";
           image.loading = "lazy";
-          imageEl.replaceChildren(image);
+          image.addEventListener("load", () => {
+            imageEl.classList.remove("is-loading");
+            imageEl.querySelector(".image-loading-dots")?.remove();
+          }, { once: true });
+          image.addEventListener("error", () => {
+            imageEl.classList.remove("is-loading");
+            imageEl.querySelector(".image-loading-dots")?.remove();
+            image.remove();
+          }, { once: true });
+          imageEl.appendChild(image);
+          image.src = imageUrl;
           imageEl.setAttribute("aria-label", image.alt);
+        } else {
+          imageEl.classList.remove("is-loading");
+          imageEl.querySelector(".image-loading-dots")?.remove();
         }
         haikuEl.replaceChildren();
         String(data.haiku || "").split(/\r?\n/).forEach(line => {
@@ -137,8 +151,12 @@
           poemLine.textContent = line;
           haikuEl.appendChild(poemLine);
         });
-        creditEl.textContent = "";
+        const isAnonymous = data.anonymous === true || String(data.anonymous).toLowerCase() === "true";
+        const penName = isAnonymous ? "Anonymous" : (data.penName || data.username || "");
+        creditEl.textContent = penName ? `— ${penName}` : "";
       } catch (error) {
+        imageEl.classList.remove("is-loading");
+        imageEl.querySelector(".image-loading-dots")?.remove();
         nationalDayEl.textContent = "Today's National Day is not available right now.";
         haikuEl.replaceChildren();
         const message = document.createElement("p");

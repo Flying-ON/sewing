@@ -13,7 +13,9 @@
 <body>
   <header class="site-header">
     <a class="wordmark" href="index.html">THE DAILY DAY HAIKU</a>
-    <a class="header-link" href="index.html">← Back home</a>
+    <nav class="header-nav" aria-label="Main navigation">
+      <a class="header-link" href="list.html">Haiku collection</a>
+    </nav>
   </header>
 
   <main class="write-main">
@@ -25,7 +27,14 @@
 
     <section class="prompt-panel" aria-live="polite">
       <p class="section-label">National Holidays for</p>
-      <p class="prompt-date" id="prompt-date">Finding a day...</p>
+      <div class="prompt-date-row">
+        <p class="prompt-date" id="prompt-date">Finding a day...</p>
+        <button class="prompt-refresh" id="prompt-refresh" type="button" aria-label="Get another day" title="Get another day" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M20 7v5h-5M4.9 9a7.5 7.5 0 0 1 12.7-2L20 12M4 17v-5h5m10.1 3a7.5 7.5 0 0 1-12.7 2L4 12" />
+          </svg>
+        </button>
+      </div>
       <div class="prompt-days" id="prompt-days" role="radiogroup" aria-label="Choose a National Day inspiration"></div>
       <button class="prompt-change" id="prompt-change" type="button" hidden>Choose a different occasion</button>
       <p class="small-note" id="prompt-message" role="status" aria-live="polite"></p>
@@ -54,12 +63,13 @@
 
       <button class="outline-button submit-button" type="submit" id="submit-button">Send my haiku <span aria-hidden="true">→</span></button>
       <p class="form-status" id="form-status" role="status"></p>
+      <button class="outline-button submit-button" type="button" id="write-another-button" hidden>Write another haiku <span aria-hidden="true">→</span></button>
     </form>
   </main>
 
   <footer class="site-footer">
     <span>Daily Day Haikus for A.T.G.</span>
-    <a href="index.html">Return to today's haiku</a>
+    <a href="index.html">Today's haiku</a>
   </footer>
 
   <script>
@@ -68,6 +78,7 @@
 
     let promptDate = "";
     let selectedNationalDay = "";
+    const usedPromptDates = new Set();
 
     async function typeIntro() {
       const lines = Array.from(document.querySelectorAll(".write-intro .typewriter-line"));
@@ -98,34 +109,50 @@
       }
     }
 
-    async function loadPrompt() {
+    async function loadPrompt(excludeDates = [], scrollToPrompt = false) {
       const dateEl = document.getElementById("prompt-date");
       const daysEl = document.getElementById("prompt-days");
       const changeButton = document.getElementById("prompt-change");
+      const refreshButton = document.getElementById("prompt-refresh");
       const messageEl = document.getElementById("prompt-message");
+      promptDate = "";
+      selectedNationalDay = "";
+      daysEl.classList.remove("has-selection");
+      changeButton.hidden = true;
+      dateEl.textContent = "Finding a day...";
+      daysEl.replaceChildren();
+      messageEl.textContent = "";
 
       if (API_URL.startsWith("PASTE_")) {
         dateEl.textContent = "Your next haiku date";
         daysEl.textContent = "National Day prompts will appear here.";
         messageEl.textContent = "Connect your Apps Script URL to load the next date.";
-        return;
+        return false;
       }
 
       try {
         const response = await fetch(API_URL, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ action: "getPrompt" })
+          body: JSON.stringify({ action: "getPrompt", excludeDates })
         });
         const data = await response.json();
 
         if (!data.success) {
           dateEl.textContent = "No dates available right now";
           messageEl.textContent = data.message || "Please check back later.";
-          return;
+          return false;
+        }
+
+        if (excludeDates.includes(data.date)) {
+          promptDate = "";
+          dateEl.textContent = "A new date couldn't be selected";
+          messageEl.textContent = "The prompt service returned a date you already used. Update the Apps Script getPrompt handler to skip the dates supplied in excludeDates.";
+          return false;
         }
 
         promptDate = data.date;
+        refreshButton.hidden = false;
         dateEl.textContent = new Date(data.date + "T12:00:00").toLocaleDateString(
           undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }
         );
@@ -238,9 +265,19 @@
         messageEl.textContent = nationalDays.length
           ? "Choose one National Day to inspire your haiku."
           : "There are no National Day prompts for this date.";
+        if (scrollToPrompt) {
+          window.setTimeout(() => {
+            document.querySelector(".prompt-panel").scrollIntoView({
+              behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+              block: "start"
+            });
+          }, 50);
+        }
+        return true;
       } catch (error) {
         dateEl.textContent = "Couldn't load the next date";
         messageEl.textContent = "Please refresh the page and try again.";
+        return false;
       }
     }
 
@@ -276,6 +313,7 @@
       button.disabled = true;
       button.textContent = "Sending...";
       status.textContent = "";
+      document.getElementById("write-another-button").hidden = true;
 
       try {
         const response = await fetch(API_URL, {
@@ -297,12 +335,58 @@
 
         status.textContent = result.message || "Your haiku has been submitted.";
         document.getElementById("haiku").value = "";
+        try {
+          localStorage.setItem("dailyDayHaikuEmail", email.trim().toLowerCase());
+        } catch (storageError) {
+          // Submission still succeeds when browser storage is unavailable.
+        }
+        usedPromptDates.add(promptDate);
+        button.disabled = false;
+        button.innerHTML = 'Send my haiku <span aria-hidden="true">→</span>';
+        button.hidden = true;
+        document.getElementById("write-another-button").hidden = false;
       } catch (error) {
         status.textContent = error.message || "Something went wrong. Please try again.";
       } finally {
-        button.disabled = false;
-        button.innerHTML = 'Send my haiku <span aria-hidden="true">→</span>';
+        if (!button.hidden) {
+          button.disabled = false;
+          button.innerHTML = 'Send my haiku <span aria-hidden="true">→</span>';
+        }
       }
+    });
+
+    document.getElementById("write-another-button").addEventListener("click", async event => {
+      const button = event.currentTarget;
+      const submitButton = document.getElementById("submit-button");
+      button.disabled = true;
+      button.textContent = "Finding another day...";
+      document.getElementById("form-status").textContent = "";
+      const loaded = await loadPrompt(Array.from(usedPromptDates), true);
+      button.disabled = false;
+      button.innerHTML = 'Write another haiku <span aria-hidden="true">→</span>';
+
+      if (loaded && promptDate && !usedPromptDates.has(promptDate)) {
+        usedPromptDates.add(promptDate);
+        submitButton.hidden = false;
+        button.hidden = true;
+        const firstDayCard = document.querySelector(".day-card");
+        if (firstDayCard) firstDayCard.focus({ preventScroll: true });
+      }
+    });
+
+    document.getElementById("prompt-refresh").addEventListener("click", async event => {
+      const button = event.currentTarget;
+      const currentDate = promptDate;
+      if (!currentDate || button.disabled) return;
+
+      usedPromptDates.add(currentDate);
+      button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      await loadPrompt(Array.from(usedPromptDates));
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+
+      if (promptDate) usedPromptDates.add(promptDate);
     });
 
     typeIntro();

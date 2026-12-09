@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A collection of haikus inspired by National Days.">
+  <title>Haiku Collection — The Daily Day Haiku</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="list-page">
+  <header class="site-header">
+    <a class="wordmark" href="main.html">THE DAILY DAY HAIKU</a>
+    <nav class="header-nav" aria-label="Main navigation">
+      <a class="header-link" href="write.html">Write a haiku <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main class="haiku-list-main">
+    <section class="list-intro">
+      <h1 class="list-title" aria-label="Haiku collection."><span class="typewriter-line" aria-hidden="true">Haiku collection</span><span class="period" aria-hidden="true">.</span></h1>
+      <p class="intro-note">Haikus of holidays past</p>
+    </section>
+
+    <div class="haiku-list-toggle" role="group" aria-label="Choose which haikus to view">
+      <button class="haiku-list-toggle-button" type="button" data-scope="mine" aria-pressed="false">My haikus</button>
+      <button class="haiku-list-toggle-button is-active" type="button" data-scope="all" aria-pressed="true">All haikus</button>
+    </div>
+
+    <section aria-labelledby="collection-heading">
+      <div class="list-heading-row">
+        <h2 class="section-label" id="collection-heading">All haikus</h2>
+        <span class="list-count" id="list-count" aria-live="polite"></span>
+      </div>
+      <div class="haiku-card-grid" id="haiku-list" aria-live="polite" aria-busy="true">
+        <p class="list-message">Gathering the poems...</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>Daily Day Haikus for A.T.G.</span>
+    <a href="main.html">Today's haiku</a>
+  </footer>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbzcqWWq-qAx3loycemXun49-RZAuPsoFxJLltihaIS7IHbOzWzZN93Cc3G8k0FaNzGg/exec";
+    const SAVED_EMAIL_KEY = "dailyDayHaikuEmail";
+    const haikuCache = new Map();
+
+    async function typeListTitle() {
+      const title = document.querySelector(".list-title .typewriter-line");
+      const fullText = title.textContent;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+      title.textContent = "";
+      title.classList.add("is-typing");
+      for (const character of fullText) {
+        title.textContent += character;
+        await new Promise(resolve => window.setTimeout(resolve, character === " " ? 125 : 68));
+      }
+      title.classList.remove("is-typing");
+    }
+
+    function formatDate(value) {
+      if (!value) return "";
+      const date = new Date(`${value}T12:00:00`);
+      if (Number.isNaN(date.getTime())) return String(value);
+      return new Intl.DateTimeFormat(undefined, {
+        month: "long",
+        day: "numeric",
+        year: "numeric"
+      }).format(date);
+    }
+
+    function getImageUrl(image) {
+      if (typeof image === "string") return image;
+      return image && (image.url || image.src) || "";
+    }
+
+    function renderHaiku(item) {
+      const article = document.createElement("article");
+      article.className = "haiku-list-card";
+
+      const artwork = document.createElement("div");
+      artwork.className = "haiku-list-art";
+      const imageUrl = getImageUrl(item.image);
+      if (imageUrl) {
+        const image = document.createElement("img");
+        image.src = imageUrl;
+        image.alt = item.nationalDay ? `${item.nationalDay} inspiration` : "National Day inspiration";
+        image.loading = "lazy";
+        image.addEventListener("error", () => {
+          image.remove();
+          artwork.classList.add("haiku-list-art--empty");
+          artwork.textContent = "✳";
+        }, { once: true });
+        artwork.appendChild(image);
+      } else {
+        artwork.classList.add("haiku-list-art--empty");
+        artwork.textContent = "✳";
+      }
+
+      const content = document.createElement("div");
+      content.className = "haiku-list-content";
+      const date = document.createElement("p");
+      date.className = "haiku-list-date";
+      date.textContent = formatDate(item.date);
+      const topLine = document.createElement("div");
+      topLine.className = "haiku-list-topline";
+      topLine.appendChild(date);
+      const isOfficial = item.isOfficial === true || String(item.isOfficial).toLowerCase() === "true";
+      if (isOfficial) {
+        const badge = document.createElement("span");
+        badge.className = "haiku-list-badge";
+        badge.textContent = "Selected";
+        topLine.appendChild(badge);
+      }
+      const occasion = document.createElement("h3");
+      occasion.className = "haiku-list-occasion";
+      occasion.textContent = item.nationalDay || "";
+      const poem = document.createElement("div");
+      poem.className = "haiku-list-poem";
+      String(item.haiku || "").split(/\r?\n/).forEach(line => {
+        const poemLine = document.createElement("p");
+        poemLine.textContent = line;
+        poem.appendChild(poemLine);
+      });
+      const credit = document.createElement("p");
+      credit.className = "haiku-list-credit";
+      const isAnonymous = item.anonymous === true || String(item.anonymous).toLowerCase() === "true";
+      credit.textContent = isAnonymous ? "- Anonymous" : "- "+((item.penName || item.username || item.name || ""));
+
+      content.append(topLine, occasion, poem);
+      if (credit.textContent) content.appendChild(credit);
+      article.append(artwork, content);
+      return article;
+    }
+
+    function savedEmail() {
+      try {
+        return localStorage.getItem(SAVED_EMAIL_KEY) || "";
+      } catch (error) {
+        return "";
+      }
+    }
+
+    function displayHaikus(haikus, scope) {
+      const list = document.getElementById("haiku-list");
+      const count = document.getElementById("list-count");
+      list.replaceChildren();
+      if (haikus.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "list-message";
+        empty.textContent = scope === "mine"
+          ? "No haikus were found for this email yet."
+          : "No haikus have been published yet. Check back soon.";
+        list.appendChild(empty);
+      } else {
+        haikus.forEach(item => list.appendChild(renderHaiku(item)));
+      }
+      count.textContent = `${haikus.length} ${haikus.length === 1 ? "poem" : "poems"}`;
+      list.setAttribute("aria-busy", "false");
+    }
+
+    async function loadHaikus(scope = "all") {
+      const list = document.getElementById("haiku-list");
+      const count = document.getElementById("list-count");
+      const heading = document.getElementById("collection-heading");
+      const email = scope === "mine" ? savedEmail().trim().toLowerCase() : "";
+      heading.textContent = scope === "mine" ? "My haikus" : "All haikus";
+      count.textContent = "";
+
+      if (scope === "mine" && !email) {
+        list.replaceChildren();
+        const prompt = document.createElement("p");
+        prompt.className = "list-message";
+        prompt.textContent = "Submit a haiku using your email address to see your haikus here.";
+        list.appendChild(prompt);
+        list.setAttribute("aria-busy", "false");
+        return;
+      }
+
+      const cacheKey = scope === "mine" ? `mine:${email}` : "all";
+      if (haikuCache.has(cacheKey)) {
+        displayHaikus(haikuCache.get(cacheKey), scope);
+        return;
+      }
+
+      list.replaceChildren();
+      const loading = document.createElement("p");
+      loading.className = "list-message";
+      loading.textContent = scope === "mine" ? "Finding your haikus..." : "Gathering the poems...";
+      list.appendChild(loading);
+      list.setAttribute("aria-busy", "true");
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: scope === "mine" ? "userHaiku" : "allHaiku",
+            ...(scope === "mine" ? { email } : {})
+          })
+        });
+        const result = await response.json();
+        if (!Array.isArray(result) && result.success === false) {
+          if (result.message === "Unknown action.") {
+            throw new Error("The collection API returned an unknown action. Check that the deployed Apps Script includes allHaiku and userHaiku.");
+          }
+          throw new Error(result.message || "The haiku collection couldn't be loaded.");
+        }
+
+        const haikus = Array.isArray(result)
+          ? result
+          : Array.isArray(result.haikus)
+          ? result.haikus
+          : Array.isArray(result.items)
+            ? result.items
+            : Array.isArray(result.data)
+              ? result.data
+              : result.haiku || result.date ? [result] : [];
+        haikuCache.set(cacheKey, haikus);
+        displayHaikus(haikus, scope);
+      } catch (error) {
+        list.replaceChildren();
+        const message = document.createElement("p");
+        message.className = "list-message";
+        message.textContent = error.message || "Couldn't load the haikus. Please refresh to try again.";
+        list.appendChild(message);
+      } finally {
+        list.setAttribute("aria-busy", "false");
+      }
+    }
+
+    document.querySelectorAll(".haiku-list-toggle-button").forEach(button => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".haiku-list-toggle-button").forEach(option => {
+          const active = option === button;
+          option.classList.toggle("is-active", active);
+          option.setAttribute("aria-pressed", String(active));
+        });
+        loadHaikus(button.dataset.scope);
+      });
+    });
+
+    typeListTitle();
+    loadHaikus("all");
+  </script>
+</body>
+</html>
